@@ -1,0 +1,916 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Tableau Dashboard Assistant</title>
+    <script src="https://tableau.com/extensions/1.0.0/tableau.extensions.1.latest.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #ffffff !important;
+            overflow: hidden;
+            height: 100vh;
+        }
+        
+        /* Insight Chatbot Bar - Fixed at Bottom */
+        .chatbot-bar {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 50px;
+            background: #000000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            z-index: 1000;
+            box-shadow: 0 -2px 20px rgba(0, 0, 0, 0.1);
+            transition: all 0.3s ease;
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .chatbot-bar:hover {
+            background: #1a1a1a;
+            box-shadow: 0 -4px 25px rgba(0, 0, 0, 0.2);
+            transform: translateY(-2px);
+        }
+        
+        .chatbot-bar.active {
+            background: #2d2d2d;
+            height: 60px;
+        }
+        
+        .bar-content {
+            display: flex;
+            align-items: center;
+            color: white;
+            font-weight: 600;
+            font-size: 16px;
+            gap: 12px;
+        }
+        
+        .bar-icon {
+            font-size: 24px;
+            animation: pulse 2s infinite;
+        }
+        
+        .bar-title {
+            letter-spacing: 0.5px;
+        }
+        
+        .bar-subtitle {
+            font-size: 12px;
+            opacity: 0.8;
+            margin-left: 10px;
+            font-weight: 400;
+        }
+        
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            background: #4ade80;
+            border-radius: 50%;
+            margin-left: 15px;
+            animation: blink 1.5s infinite;
+        }
+        
+        .status-dot.connecting {
+            background: #fbbf24;
+            animation: pulse 1s infinite;
+        }
+        
+        .status-dot.error {
+            background: #ef4444;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+        }
+        
+        @keyframes blink {
+            0%, 50% { opacity: 1; }
+            51%, 100% { opacity: 0.3; }
+        }
+        
+        /* Chat Window Styles */
+        .chat-window {
+            position: fixed;
+            bottom: 60px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 90%;
+            max-width: 450px;
+            height: 650px;
+            background: white;
+            border-radius: 20px 20px 8px 8px;
+            box-shadow: 0 -10px 50px rgba(0, 0, 0, 0.2);
+            z-index: 1001;
+            display: none;
+            flex-direction: column;
+            overflow: hidden;
+            animation: slideUpFromBottom 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        
+        .chat-window.open {
+            display: flex;
+        }
+        
+        @keyframes slideUpFromBottom {
+            from {
+                opacity: 0;
+                transform: translateX(-50%) translateY(100px) scale(0.9);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(-50%) translateY(0) scale(1);
+            }
+        }
+        
+        .chat-header {
+            background: #000000;
+            color: white;
+            padding: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-radius: 20px 20px 0 0;
+        }
+        
+        .chat-header-left {
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .chat-title {
+            font-size: 18px;
+            font-weight: 700;
+            margin-bottom: 4px;
+        }
+        
+        .chat-subtitle {
+            font-size: 12px;
+            opacity: 0.8;
+            font-weight: 400;
+        }
+        
+        .chat-controls {
+            display: flex;
+            gap: 10px;
+        }
+        
+        .control-btn {
+            background: rgba(255, 255, 255, 0.1);
+            border: none;
+            color: white;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+            transition: all 0.2s;
+            backdrop-filter: blur(10px);
+        }
+        
+        .control-btn:hover {
+            background: rgba(255, 255, 255, 0.2);
+            transform: scale(1.1);
+        }
+        
+        .chat-content {
+            flex: 1;
+            overflow: hidden;
+            position: relative;
+        }
+        
+        .chat-iframe {
+            width: 100%;
+            height: 100%;
+            border: none;
+            background: white;
+        }
+        
+        /* Enhanced Loading Styles */
+        .loading-container {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            height: 100%;
+            background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
+            position: relative;
+        }
+        
+        .loading-animation {
+            position: relative;
+            margin-bottom: 30px;
+        }
+        
+        .loading-spinner {
+            width: 60px;
+            height: 60px;
+            border: 4px solid #e2e8f0;
+            border-top: 4px solid #000000;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        
+        .loading-dots {
+            display: flex;
+            gap: 8px;
+            margin-top: 10px;
+        }
+        
+        .loading-dot {
+            width: 8px;
+            height: 8px;
+            background: #000000;
+            border-radius: 50%;
+            animation: loadingDots 1.4s infinite ease-in-out;
+        }
+        
+        .loading-dot:nth-child(1) { animation-delay: -0.32s; }
+        .loading-dot:nth-child(2) { animation-delay: -0.16s; }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        @keyframes loadingDots {
+            0%, 80%, 100% { transform: scale(0.8); opacity: 0.5; }
+            40% { transform: scale(1.2); opacity: 1; }
+        }
+        
+        .loading-text {
+            color: #4a5568;
+            font-size: 16px;
+            font-weight: 600;
+            text-align: center;
+            line-height: 1.5;
+            margin-bottom: 8px;
+        }
+        
+        .loading-subtext {
+            color: #718096;
+            font-size: 13px;
+            text-align: center;
+            opacity: 0.8;
+        }
+        
+        .connection-status {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            padding: 8px 16px;
+            background: rgba(255, 255, 255, 0.9);
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 500;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+            backdrop-filter: blur(10px);
+        }
+        
+        .connection-status.connecting {
+            color: #d69e2e;
+            border-left: 3px solid #fbbf24;
+        }
+        
+        .connection-status.connected {
+            color: #38a169;
+            border-left: 3px solid #4ade80;
+        }
+        
+        .connection-status.error {
+            color: #e53e3e;
+            border-left: 3px solid #ef4444;
+        }
+        
+        /* Error State */
+        .error-container {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            height: 100%;
+            background: linear-gradient(135deg, #fed7d7 0%, #feb2b2 100%);
+            padding: 40px 20px;
+            text-align: center;
+        }
+        
+        .error-icon {
+            font-size: 48px;
+            color: #e53e3e;
+            margin-bottom: 20px;
+        }
+        
+        .error-title {
+            color: #742a2a;
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 10px;
+        }
+        
+        .error-message {
+            color: #822727;
+            font-size: 14px;
+            line-height: 1.4;
+            max-width: 300px;
+        }
+        
+        .retry-btn {
+            margin-top: 20px;
+            padding: 10px 24px;
+            background: #e53e3e;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        
+        .retry-btn:hover {
+            background: #c53030;
+            transform: translateY(-1px);
+        }
+        
+        /* Responsive Design */
+        @media (max-width: 768px) {
+            .chat-window {
+                width: 95%;
+                height: calc(100vh - 100px);
+                bottom: 50px;
+            }
+            
+            .chatbot-bar {
+                height: 45px;
+            }
+            
+            .bar-content {
+                font-size: 14px;
+            }
+            
+            .bar-icon {
+                font-size: 20px;
+            }
+            
+            .chat-header {
+                padding: 15px;
+            }
+            
+            .chat-title {
+                font-size: 16px;
+            }
+        }
+        
+        /* Minimize Animation */
+        .chat-window.minimized {
+            height: 60px;
+            overflow: hidden;
+            transition: height 0.3s ease;
+        }
+        
+        .chat-window.minimized .chat-content {
+            display: none;
+        }
+        
+        /* Notification Badge */
+        .notification-badge {
+            position: absolute;
+            top: -8px;
+            right: 100px;
+            background: #ef4444;
+            color: white;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            font-size: 12px;
+            font-weight: 700;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            border: 2px solid white;
+            animation: bounceIn 0.5s ease;
+        }
+        
+        .notification-badge.show {
+            display: flex;
+        }
+        
+        @keyframes bounceIn {
+            0% { transform: scale(0); }
+            50% { transform: scale(1.2); }
+            100% { transform: scale(1); }
+        }
+    </style>
+</head>
+<body>
+    <!-- Insight Chatbot Bar -->
+    <div id="chatbotBar" class="chatbot-bar" onclick="toggleChat()">
+        <div class="bar-content">
+            <span class="bar-icon"></span>
+            <span class="bar-title">Insight Chatbot</span>
+            <span id="barSubtitle" class="bar-subtitle">Click to start analysis</span>
+            <div id="statusDot" class="status-dot connecting"></div>
+        </div>
+        <div id="notificationBadge" class="notification-badge">!</div>
+    </div>
+    
+    <!-- Chat Window -->
+    <div id="chatWindow" class="chat-window">
+        <div class="chat-header">
+            <div class="chat-header-left">
+                <div class="chat-title">Insight Chatbot</div>
+                <div id="chatSubtitle" class="chat-subtitle">Connecting...</div>
+            </div>
+            <div class="chat-controls">
+                <button class="control-btn" onclick="minimizeChat()" title="Minimize">─</button>
+                <button class="control-btn" onclick="closeChat()" title="Close">×</button>
+            </div>
+        </div>
+        <div class="chat-content">
+            <div id="loadingContainer" class="loading-container">
+                <div class="connection-status connecting" id="connectionStatus">
+                    🔄 Connecting to Tableau...
+                </div>
+                <div class="loading-animation">
+                    <div class="loading-spinner"></div>
+                    <div class="loading-dots">
+                        <div class="loading-dot"></div>
+                        <div class="loading-dot"></div>
+                        <div class="loading-dot"></div>
+                    </div>
+                </div>
+                <div class="loading-text">Initializing Insight Chatbot</div>
+                <div class="loading-subtext">Connecting to your dashboard data...</div>
+            </div>
+            <div id="errorContainer" class="error-container" style="display: none;">
+                <div class="error-icon">⚠️</div>
+                <div class="error-title">Connection Failed</div>
+                <div class="error-message" id="errorMessage"></div>
+                <button class="retry-btn" onclick="retryConnection()">Retry Connection</button>
+            </div>
+            <iframe id="chatIframe" class="chat-iframe" style="display: none;"></iframe>
+        </div>
+    </div>
+
+    <script>
+        let dashboardContext = {};
+        let chatOpen = false;
+        let chatMinimized = false;
+        let streamlitReady = false;
+        let currentUser = null;
+        let currentDashboard = null;
+        let connectionAttempts = 0;
+        const maxRetries = 3;
+        
+        // Initialize Tableau Extension
+        tableau.extensions.initializeAsync().then(() => {
+            console.log('✅ Tableau Extension initialized');
+            
+            const dashboard = tableau.extensions.dashboardContent.dashboard;
+            const worksheets = dashboard.worksheets;
+            
+            // Update status
+            updateConnectionStatus('connected', '✅ Connected to Tableau');
+            
+            // Enhanced dashboard context with user info
+            const initializeDashboardContext = async () => {
+                try {
+                    // Get current user from Tableau environment
+                    const userName = tableau.extensions.environment.context?.userName || 
+                                   tableau.extensions.environment.userName || 
+                                   'User';
+                    
+                    currentUser = userName;
+                    currentDashboard = dashboard.name;
+                    
+                    // Get filters from all worksheets
+                    const filters = {};
+                    
+                    for (const worksheet of worksheets) {
+                        try {
+                            const filterSummaries = await worksheet.getFiltersAsync();
+                            for (const filterSummary of filterSummaries) {
+                                const fieldName = filterSummary.fieldName;
+                                
+                                if (filterSummary.filterType === tableau.FilterType.Categorical) {
+                                    const categoricalFilter = await worksheet.getFilterAsync(fieldName);
+                                    filters[fieldName] = categoricalFilter.appliedValues.map(value => value.value);
+                                } else if (filterSummary.filterType === tableau.FilterType.Range) {
+                                    const rangeFilter = await worksheet.getFilterAsync(fieldName);
+                                    filters[fieldName] = {
+                                        min: rangeFilter.minValue,
+                                        max: rangeFilter.maxValue
+                                    };
+                                }
+                            }
+                        } catch (error) {
+                            console.log(`Limited filter access for worksheet: ${worksheet.name}`);
+                        }
+                    }
+                    
+                    // Get only visible worksheets (exclude hidden ones)
+                    const visibleWorksheets = worksheets
+                        .filter(ws => ws.isVisible !== false)
+                        .map(ws => ({
+                            id: ws.id,
+                            name: ws.name,
+                            index: ws.index,
+                            sheetType: ws.sheetType,
+                            isVisible: ws.isVisible
+                        }));
+                    
+                    dashboardContext = {
+                        dashboardName: currentDashboard,
+                        userName: currentUser,
+                        locale: tableau.extensions.environment.locale || 'en-US',
+                        version: tableau.extensions.environment.version,
+                        filters: filters,
+                        worksheets: visibleWorksheets,
+                        lastUpdate: new Date().toISOString(),
+                        serverInfo: {
+                            serverUrl: tableau.extensions.environment.serverUrl || '',
+                            siteUrl: tableau.extensions.environment.siteUrl || ''
+                        }
+                    };
+                    
+                    // Update UI with context
+                    updateChatUI();
+                    
+                    console.log('📊 Enhanced dashboard context loaded:', dashboardContext);
+                    return dashboardContext;
+                    
+                } catch (error) {
+                    console.error('❌ Error loading dashboard context:', error);
+                    updateConnectionStatus('error', '❌ Context loading failed');
+                    
+                    // Fallback context
+                    return {
+                        dashboardName: dashboard.name,
+                        userName: 'User',
+                        worksheets: worksheets.map(ws => ({
+                            id: ws.id,
+                            name: ws.name,
+                            sheetType: ws.sheetType
+                        })),
+                        filters: {},
+                        error: error.message
+                    };
+                }
+            };
+            
+            // Initialize context
+            initializeDashboardContext().then(context => {
+                dashboardContext = context;
+                
+                // Update status indicators
+                document.getElementById('statusDot').classList.remove('connecting');
+                document.getElementById('statusDot').classList.add('connected');
+                
+                // Update bar subtitle
+                document.getElementById('barSubtitle').textContent = 
+                    `Connected to ${context.dashboardName}`;
+                
+                // Show notification after a delay
+                setTimeout(() => {
+                    showNotification();
+                }, 2000);
+            });
+            
+            // Set up real-time listeners
+            setupEventListeners(worksheets, dashboard, initializeDashboardContext);
+            
+        }).catch((error) => {
+            console.error('❌ Tableau Extension initialization failed:', error);
+            connectionAttempts++;
+            updateConnectionStatus('error', '❌ Connection failed');
+            showError('Tableau Extension initialization failed', error.message);
+        });
+        
+        function setupEventListeners(worksheets, dashboard, refreshContext) {
+            // Filter change listeners
+            worksheets.forEach(worksheet => {
+                worksheet.addEventListener(tableau.TableauEventName.FILTER_CHANGED, async () => {
+                    console.log('🔄 Filter changed in worksheet:', worksheet.name);
+                    
+                    try {
+                        const updatedContext = await refreshContext();
+                        
+                        if (streamlitReady && chatOpen) {
+                            sendMessageToStreamlit({
+                                type: 'FILTER_UPDATE',
+                                data: updatedContext
+                            });
+                        }
+                        
+                        // Update bar subtitle
+                        document.getElementById('barSubtitle').textContent = 
+                            'Filters updated - Click for insights';
+                        
+                        // Show notification if chat is closed
+                        if (!chatOpen) {
+                            showNotification();
+                        }
+                        
+                    } catch (error) {
+                        console.error('Error updating context after filter change:', error);
+                    }
+                });
+            });
+            
+            // Parameter change listener
+            dashboard.getParametersAsync().then(parameters => {
+                parameters.forEach(parameter => {
+                    parameter.addEventListener(tableau.TableauEventName.PARAMETER_CHANGED, async () => {
+                        console.log('🔄 Parameter changed:', parameter.name);
+                        
+                        try {
+                            const updatedContext = await refreshContext();
+                            
+                            if (streamlitReady && chatOpen) {
+                                sendMessageToStreamlit({
+                                    type: 'PARAMETER_UPDATE',
+                                    data: updatedContext
+                                });
+                            }
+                        } catch (error) {
+                            console.error('Error updating context after parameter change:', error);
+                        }
+                    });
+                });
+            });
+            
+            // Worksheet selection change (if supported)
+            worksheets.forEach(worksheet => {
+                try {
+                    worksheet.addEventListener(tableau.TableauEventName.MARKS_SELECTION_CHANGED, async () => {
+                        console.log('🎯 Selection changed in worksheet:', worksheet.name);
+                        
+                        if (streamlitReady && chatOpen) {
+                            sendMessageToStreamlit({
+                                type: 'SELECTION_UPDATE',
+                                data: { worksheet: worksheet.name, timestamp: new Date().toISOString() }
+                            });
+                        }
+                    });
+                } catch (error) {
+                    // Selection events might not be supported in all contexts
+                    console.log('Selection events not supported for:', worksheet.name);
+                }
+            });
+        }
+        
+        function updateConnectionStatus(status, message) {
+            const statusElement = document.getElementById('connectionStatus');
+            const statusDot = document.getElementById('statusDot');
+            
+            statusElement.className = `connection-status ${status}`;
+            statusElement.textContent = message;
+            
+            statusDot.className = `status-dot ${status}`;
+        }
+        
+        function updateChatUI() {
+            const subtitle = document.getElementById('chatSubtitle');
+            const barSubtitle = document.getElementById('barSubtitle');
+            
+            if (dashboardContext.dashboardName && dashboardContext.userName) {
+                subtitle.textContent = `${dashboardContext.userName} • ${dashboardContext.dashboardName}`;
+                barSubtitle.textContent = `Hi ${dashboardContext.userName.split(' ')[0]} - Ready for insights`;
+            }
+        }
+        
+        function showNotification() {
+            const badge = document.getElementById('notificationBadge');
+            badge.classList.add('show');
+            
+            // Auto-hide after 10 seconds
+            setTimeout(() => {
+                badge.classList.remove('show');
+            }, 10000);
+        }
+        
+        function toggleChat() {
+            if (chatOpen) {
+                closeChat();
+            } else {
+                openChat();
+            }
+        }
+        
+        function openChat() {
+            const chatWindow = document.getElementById('chatWindow');
+            const chatbotBar = document.getElementById('chatbotBar');
+            const chatIframe = document.getElementById('chatIframe');
+            const loadingContainer = document.getElementById('loadingContainer');
+            const errorContainer = document.getElementById('errorContainer');
+            const notificationBadge = document.getElementById('notificationBadge');
+            
+            chatOpen = true;
+            chatMinimized = false;
+            chatWindow.classList.add('open');
+            chatbotBar.classList.add('active');
+            
+            // Hide notification
+            notificationBadge.classList.remove('show');
+            
+            // Load Streamlit app if not already loaded
+            if (!streamlitReady) {
+                updateConnectionStatus('connecting', '🔄 Loading Insight Chatbot...');
+                
+                // Update this URL to your actual Streamlit app
+                chatIframe.src = 'https://your-streamlit-app.streamlit.app';
+                
+                chatIframe.onload = () => {
+                    console.log('💬 Streamlit chat app loaded successfully');
+                    streamlitReady = true;
+                    
+                    // Hide loading, show chat
+                    loadingContainer.style.display = 'none';
+                    errorContainer.style.display = 'none';
+                    chatIframe.style.display = 'block';
+                    
+                    updateConnectionStatus('connected', '✅ Chatbot Ready');
+                    
+                    // Send initial context after a brief delay
+                    setTimeout(() => {
+                        sendMessageToStreamlit({
+                            type: 'TABLEAU_CONTEXT',
+                            data: dashboardContext
+                        });
+                    }, 1000);
+                };
+                
+                chatIframe.onerror = () => {
+                    console.error('❌ Failed to load Streamlit app');
+                    streamlitReady = false;
+                    showError('Chatbot Loading Failed', 'Unable to connect to the Insight Chatbot. Please check your internet connection.');
+                };
+                
+                // Timeout fallback
+                setTimeout(() => {
+                    if (!streamlitReady && chatOpen) {
+                        showError('Connection Timeout', 'The chatbot is taking longer than expected to load. Please try again.');
+                    }
+                }, 15000);
+                
+            } else {
+                // App already loaded
+                loadingContainer.style.display = 'none';
+                errorContainer.style.display = 'none';
+                chatIframe.style.display = 'block';
+                
+                // Send updated context
+                sendMessageToStreamlit({
+                    type: 'TABLEAU_CONTEXT',
+                    data: dashboardContext
+                });
+            }
+        }
+        
+        function closeChat() {
+            const chatWindow = document.getElementById('chatWindow');
+            const chatbotBar = document.getElementById('chatbotBar');
+            
+            chatOpen = false;
+            chatMinimized = false;
+            chatWindow.classList.remove('open', 'minimized');
+            chatbotBar.classList.remove('active');
+            
+            // Reset bar subtitle
+            document.getElementById('barSubtitle').textContent = 
+                `Connected to ${dashboardContext.dashboardName || 'Dashboard'}`;
+        }
+        
+        function minimizeChat() {
+            const chatWindow = document.getElementById('chatWindow');
+            chatMinimized = !chatMinimized;
+            
+            if (chatMinimized) {
+                chatWindow.classList.add('minimized');
+            } else {
+                chatWindow.classList.remove('minimized');
+            }
+        }
+        
+        function showError(title, message) {
+            const loadingContainer = document.getElementById('loadingContainer');
+            const errorContainer = document.getElementById('errorContainer');
+            const errorMessage = document.getElementById('errorMessage');
+            
+            loadingContainer.style.display = 'none';
+            errorContainer.style.display = 'flex';
+            errorMessage.textContent = message;
+            
+            document.querySelector('.error-title').textContent = title;
+            updateConnectionStatus('error', '❌ Connection failed');
+        }
+        
+        function retryConnection() {
+            if (connectionAttempts < maxRetries) {
+                const loadingContainer = document.getElementById('loadingContainer');
+                const errorContainer = document.getElementById('errorContainer');
+                const chatIframe = document.getElementById('chatIframe');
+                
+                connectionAttempts++;
+                streamlitReady = false;
+                
+                // Reset UI
+                loadingContainer.style.display = 'flex';
+                errorContainer.style.display = 'none';
+                chatIframe.style.display = 'none';
+                
+                updateConnectionStatus('connecting', `🔄 Retrying... (${connectionAttempts}/${maxRetries})`);
+                
+                // Retry after delay
+                setTimeout(() => {
+                    openChat();
+                }, 1000);
+                
+            } else {
+                showError('Max Retries Reached', 'Please refresh the dashboard and try again.');
+            }
+        }
+        
+        function sendMessageToStreamlit(message) {
+            if (streamlitReady && chatOpen) {
+                const chatIframe = document.getElementById('chatIframe');
+                chatIframe.contentWindow.postMessage(message, '*');
+                console.log('📤 Sent to Streamlit:', message.type);
+            }
+        }
+        
+        // Listen for messages from Streamlit
+        window.addEventListener('message', (event) => {
+            try {
+                if (event.data.type === 'REQUEST_CONTEXT') {
+                    sendMessageToStreamlit({
+                        type: 'TABLEAU_CONTEXT',
+                        data: dashboardContext
+                    });
+                } else if (event.data.type === 'CHAT_READY') {
+                    console.log('💬 Streamlit chat app is ready');
+                    streamlitReady = true;
+                    updateConnectionStatus('connected', '✅ Chatbot Ready');
+                } else if (event.data.type === 'NEW_MESSAGE') {
+                    // Show notification if chat is closed
+                    if (!chatOpen) {
+                        showNotification();
+                    }
+                } else if (event.data.type === 'ANALYSIS_COMPLETE') {
+                    // Update bar with analysis completion
+                    document.getElementById('barSubtitle').textContent = 'Analysis complete - View results';
+                    if (!chatOpen) {
+                        showNotification();
+                    }
+                }
+            } catch (error) {
+                console.error('Error handling message from Streamlit:', error);
+            }
+        });
+        
+        // Handle escape key
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && chatOpen) {
+                if (chatMinimized) {
+                    closeChat();
+                } else {
+                    minimizeChat();
+                }
+            }
+        });
+        
+        // Auto-resize for different screen sizes
+        window.addEventListener('resize', () => {
+            const chatWindow = document.getElementById('chatWindow');
+            if (window.innerWidth < 768) {
+                chatWindow.style.width = '95%';
+                chatWindow.style.height = 'calc(100vh - 100px)';
+            } else {
+                chatWindow.style.width = '90%';
+                chatWindow.style.maxWidth = '450px';
+                chatWindow.style.height = '650px';
+            }
+        });
+        
+        // Prevent accidental page unload when chat is open
+        window.addEventListener('beforeunload', (event) => {
+            if (chatOpen && streamlitReady) {
+                event.preventDefault();
+                event.returnValue = 'You have an active chat session. Are you sure you want to leave?';
+            }
+        });
+    </script>
+</body>
+</html>
